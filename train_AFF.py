@@ -18,7 +18,8 @@ from alphagen.utils.random import reseed_everything
 from gan.utils import filter_valid_blds,save_blds
 from gan.network.generater import train_network_generator
 import gc
-from gan.utils.data import get_data_by_year
+from gan.utils.data import get_data_by_dates,get_split_dates,use_snapshot,year_dates
+from gan.utils.runlog import RUN
 
 def pre_process_y(y):
     min_y = 0
@@ -158,17 +159,28 @@ def main(
         corr_thresh:float = 0.7,
         ic_thresh:float = 0.03,
         icir_thresh:float = 0.1,
+        snapshot:str = None,
+        split:str = None,
+        registry:str = None,
 ):
+    """With --snapshot (an AlphaData version) the data is read from its forward-adjusted Qlib export, and --split
+    takes the train/valid/test dates from its splits.yaml; otherwise --train_end_year sets the original yearly split."""
     if isinstance(seeds,str):
         seeds = eval(seeds)
     assert isinstance(seeds,list)   
     os.environ["CUDA_VISIBLE_DEVICES"]=str(cuda)
-    train_end = train_end_year
-    returned = get_data_by_year(
-        train_start = 2010,train_end=train_end,valid_year=train_end+1,test_year =train_end+2,
-        instruments=instruments, target=target,freq=freq,
-    )
+    provenance = use_snapshot(snapshot) if snapshot else {'snapshot': '', 'qlib_path': os.environ.get('ALPHAFORGE_QLIB_PATH', ''), 'snapshot_sha256': ''}
+    if split:
+        assert snapshot, '--split needs --snapshot'
+        dates = get_split_dates(snapshot, split)
+        train_end = split
+    else:
+        dates = year_dates(2010, train_end_year, train_end_year+1, train_end_year+2)
+        train_end = train_end_year
+    # mining reads the training period only
+    returned = get_data_by_dates(*dates, instruments=instruments, target=target, freq=freq, train_only=True)
     data_all,data,data_valid,data_valid_withhead,data_test,data_test_withhead,_ = returned
+    registry = registry or os.environ.get('ALPHAFORGE_REGISTRY', 'out/registry.csv')
 
     for seed in seeds:
         reseed_everything(seed)
@@ -221,6 +233,11 @@ def main(
             device = 'cuda:0'
 
         print(f"seed:{seed},name:{cfg.name}")
+        RUN.start(f"out/{cfg.name}",
+                  config={'method': 'AlphaForge', 'instruments': instruments, 'seed': seed, 'split': split or '',
+                          'train': dates[0], 'valid': dates[1], 'test': dates[2], 'target': str(target), 'freq': freq,
+                          **{k: v for k, v in vars(cfg).items() if not k.startswith('__')}},
+                  provenance=provenance)
 
         from gan.network.predictor import NetP
         from gan.network.generater import NetG_DCGAN
@@ -345,9 +362,11 @@ def main(
                     multi_score_thresh = cfg.f_multi_score_thresh,
                     device = cfg.device,
                     verbose = False,
+                    stage = 'rebalance',
                     )
             # save the zoo
             save_blds(zoo_blds,f"out/{cfg.name}",'zoo_final')
+            RUN.save(zoo_blds)
 
             # Randomly generate some alpha factors in order to promote exploration and to avoid local minimum
             coll.collect_target_num(netG,netM,z,data,target,metric,
@@ -359,11 +378,15 @@ def main(
             gc.collect()
             torch.cuda.empty_cache()
             t+=1
+            RUN.round = t
 
         empty_blds = Builders(0,max_len=cfg.max_len,n_actions=SIZE_ACTION)
         metric = get_metric(empty_blds,device = cfg.device,corr_thresh=cfg.f_corr_thresh)
         zoo_blds.evaluate(data,target,metric,verbose=True)
         save_blds(zoo_blds,f"out/{cfg.name}",'zoo_final')
+        RUN.save(zoo_blds, final=True)
+        RUN.append_registry(registry, {'method': 'AlphaForge', 'instruments': instruments, 'split': split or train_end,
+                                       'seed': seed, 'zoo_target': zoo_size})
 
 if __name__ == '__main__':
     import fire

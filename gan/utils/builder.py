@@ -16,6 +16,7 @@ from alphagen.utils.correlation import batch_pearsonr, batch_spearmanr#,batch_pe
 import copy
 from typing import Callable
 import inspect
+from gan.utils.runlog import RUN
 
 class Builders:
     def __init__(self,batch_size,max_len,n_actions):
@@ -205,6 +206,8 @@ class Builders:
             scores.append(ic)
             ret_list.append(ret_tensor)
             multi_scores.append(multi_score)
+            if cur is not None:
+                RUN.record_eval(str(cur),ic,multi_score)
         self.scores = scores
         self.ret_list = ret_list
         self.multi_scores = multi_scores
@@ -362,7 +365,13 @@ def get_evaled_df(df,data,target,raw=False):
     dd.columns = dd.columns.to_series().rename('name')
     return dd
 
-def filter_valid_blds(new_blds:Builders,corr_thresh,score_thresh,multi_score_thresh,device,verbose):
+def filter_valid_blds(new_blds:Builders,corr_thresh,score_thresh,multi_score_thresh,device,verbose,stage='add'):
+    from gan.utils.runlog import RUN
+    if stage == 'add':
+        for e,sc in zip(new_blds.exprs_str,new_blds.scores):
+            if sc <= 0:
+                # the metric zeroes invalid factors and those correlated with the zoo above the threshold
+                RUN.record_decision(e,'rejected','score_zero_invalid_or_corr_with_zoo')
     blds = new_blds.filter_by_score(lambda x:x>0)
 
     blds.drop_invalid()
@@ -394,6 +403,7 @@ def filter_valid_blds(new_blds:Builders,corr_thresh,score_thresh,multi_score_thr
 
     # print(f" begin filter blds, blds.batch_size:{blds.batch_size}")
     indices = []
+    reasons = []
     for i in tqdm(range(blds.batch_size)):
         if blds.scores[i] > score_thresh and multi_score_valid(blds.multi_scores[i],multi_score_thresh):
             cur_ok = True
@@ -403,6 +413,14 @@ def filter_valid_blds(new_blds:Builders,corr_thresh,score_thresh,multi_score_thr
                     break
             if cur_ok:
                 indices.append(i)
+            reasons.append('selected' if cur_ok else 'corr_with_batch')
+        else:
+            reasons.append('ic_below_thresh' if blds.scores[i] <= score_thresh else 'multi_score_below_thresh')
+    for e,r in zip(blds.exprs_str,reasons):
+        if stage == 'add':
+            RUN.record_decision(e,'added' if r == 'selected' else 'rejected',r)
+        elif r != 'selected':
+            RUN.record_decision(e,'removed','removed_in_rebalance_'+r)
     if verbose:
         for i in indices:
             print(f"i:{i},score:{blds.scores[i]:.4f},expr:{blds.exprs_str[i]}")

@@ -1,13 +1,12 @@
 import torch 
 import os
-os.environ["CUDA_VISIBLE_DEVICES"]='1'
 from gan.utils import load_pickle
 from alphagen_generic.features import *
 from alphagen.data.expression import *
 from typing import Tuple
 import json
 from typing import Union
-from gan.utils.data import get_data_by_year
+from gan.utils.data import get_data_by_dates,get_split_dates,use_snapshot,year_dates
 
 def load_alpha_pool(raw) -> Tuple[List[Expression], List[float]]:
     exprs_raw = raw['exprs']
@@ -108,6 +107,8 @@ def main(
         save_name:str = 'test',
         n_factors:int = 10,
         window:Union[int,str] = 'inf',
+        snapshot:str = None,
+        split:str = None,
 ):
     if isinstance(seeds,str):
         seeds = eval(seeds)
@@ -118,13 +119,18 @@ def main(
         window = float('inf')
 
     os.environ["CUDA_VISIBLE_DEVICES"]=str(cuda)
-    train_end = train_end_year
+    if snapshot:
+        use_snapshot(snapshot)
+    if split:
+        assert snapshot, '--split needs --snapshot'
+        dates = get_split_dates(snapshot, split)
+        train_end = split
+    else:
+        dates = year_dates(2010, train_end_year, train_end_year+1, train_end_year+2)
+        train_end = train_end_year
 
     # read data
-    returned = get_data_by_year(
-        train_start = 2010,train_end=train_end,valid_year=train_end+1,test_year =train_end+2,
-        instruments=instruments, target=target,freq=freq,
-    )
+    returned = get_data_by_dates(*dates, instruments=instruments, target=target, freq=freq)
     data_all, data,data_valid,data_valid_withhead,data_test,data_test_withhead,_ = returned
 
     for seed in seeds:
@@ -139,6 +145,9 @@ def main(
         df = get_blds_list_df([zoo]).sort_values('score',ascending=False,key=lambda x:abs(x))
         from gan.utils.builder import exprs2tensor
         fct_tensor = exprs2tensor(df['exprs'],data_all,normalize=True)
+        # normalize_by_day only zeroes NaN; a factor whose cross-section underflows (e.g. 0.01**(open+10)) becomes inf,
+        # and a single inf turns every least-squares weight into NaN
+        fct_tensor = torch.nan_to_num(fct_tensor,nan=0.,posinf=0.,neginf=0.)
         tgt_tensor = exprs2tensor([target],data_all,normalize=False)
 
 
@@ -257,7 +266,8 @@ def main(
         num_1 = data_valid.n_days
         num_2 = data_test.n_days
         all_pred = torch.stack(pred_list,dim=0)
-        all_pred = all_pred[-num_2-num_1:-num_1]
+        # predictions cover the valid days followed by the test days
+        all_pred = all_pred[-num_2-num_1:-num_2]
         torch.save(all_pred.detach().cpu(),f"{tensor_save_path}/pred_valid_{name}.pt")
 
 
