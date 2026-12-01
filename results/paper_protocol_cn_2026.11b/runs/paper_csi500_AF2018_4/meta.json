@@ -1,0 +1,21 @@
+{
+ "run_name": "paper_csi500_AF2018_4",
+ "started_at": "2026-11-23T03:35:57",
+ "code_commit": "71e706b16ac2d7e4ca6f79fca11c457b7c26d386",
+ "code_dirty": false,
+ "snapshot": "cn_2026.11b",
+ "qlib_path": "E:\\yifei\\Alphadata\\exports\\cn_2026.11b\\qlib-last",
+ "snapshot_sha256": "51b0cce2c36bb28026327445a535fa945278f4603fbfc3cdb61a588a35d59fba",
+ "gpu": "NVIDIA GeForce RTX 5070 Ti",
+ "host": "AISTATION",
+ "finished": true,
+ "saved_at": "2026-11-23T03:37:46",
+ "rounds": 2,
+ "n_formula_evals": 31521,
+ "n_unique_formulas": 6553,
+ "zoo_size": 149,
+ "wall_seconds": 109.8,
+ "cpu_seconds": 109.1,
+ "gpu_seconds": 109.8,
+ "gpu_max_memory_gb": 1.27
+}

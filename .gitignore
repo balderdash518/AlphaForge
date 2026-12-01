@@ -37,3 +37,7 @@ ppo2/
 combine_AFF_GRF.py
 combine_GRF.ipynb
 .venv/
+
+# experiment results are tracked
+!results/
+!results/**

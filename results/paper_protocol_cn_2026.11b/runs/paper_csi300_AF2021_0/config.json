@@ -1,0 +1,53 @@
+{
+ "method": "AlphaForge",
+ "instruments": "csi300",
+ "seed": 0,
+ "split": "AF2021",
+ "train": [
+  "2010-01-01",
+  "2019-12-31"
+ ],
+ "valid": [
+  "2020-01-01",
+  "2020-12-31"
+ ],
+ "test": [
+  "2021-01-01",
+  "2021-12-31"
+ ],
+ "target": "((Ref(vwap,-21)/Ref(vwap,-1))-1)",
+ "freq": "day",
+ "name": "paper_csi300_AF2021_0",
+ "max_len": 20,
+ "batch_size": 256,
+ "potential_size": 100,
+ "n_layers": 2,
+ "d_model": 128,
+ "dropout": 0.2,
+ "num_factors": 100,
+ "num_epochs_g": 200,
+ "g_es_score": "max",
+ "g_es": 10,
+ "g_hidden": 128,
+ "g_lr": 0.001,
+ "p_hidden": 128,
+ "p_lr": 0.001,
+ "es_p": 10,
+ "batch_size_p": 64,
+ "num_epochs_p": 100,
+ "data_keep_p": 20000,
+ "f_corr_thresh": 0.7,
+ "f_add_thresh": 0.7,
+ "f_score_thresh": 0.03,
+ "f_multi_score_thresh": {
+  "icir": 0.1
+ },
+ "l_pred": 1.0,
+ "l_simi": 10.0,
+ "l_simi_thresh": 0.4,
+ "l_potential": 10.0,
+ "l_potential_thresh": 0.4,
+ "l_potential_epsilon": 1e-07,
+ "l_entropy": 0,
+ "device": "cuda:0"
+}
